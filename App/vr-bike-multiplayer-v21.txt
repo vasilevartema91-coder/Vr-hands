@@ -1,0 +1,1130 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0,user-scalable=no,viewport-fit=cover">
+<title>VR Велосипед — 4 «А» Класс (Multiplayer)</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0;user-select:none;-webkit-user-select:none}
+  html,body{width:100%;height:100%;overflow:hidden;background:#000;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;color:#fff}
+  #vr-stage{
+    position:fixed;inset:0;display:none;
+    flex-direction:row;align-items:center;justify-content:center;
+    gap:16px;padding:0 13vw;background:#000;
+  }
+  .eye-box{
+    position:relative;flex:1;height:78vh;max-width:44vw;
+    border-radius:36px;overflow:hidden;background:#87CEEB;
+  }
+  .eye-box canvas{width:100%!important;height:100%!important;display:block}
+  #center-divider{
+    position:fixed;left:50%;bottom:4vh;width:2px;height:11vh;
+    background:rgba(255,255,255,0.65);transform:translateX(-50%);
+    pointer-events:none;display:none;z-index:20;
+  }
+  #cam-dot{
+    position:fixed;top:10px;right:12px;width:9px;height:9px;
+    border-radius:50%;background:#ef4444;z-index:30;display:none;
+  }
+  #lobby{
+    position:fixed;inset:0;z-index:100;
+    background:radial-gradient(circle at top,#1e293b,#090d16);
+    display:flex;align-items:center;justify-content:center;padding:14px;
+    overflow-y:auto;
+  }
+  .card{
+    width:100%;max-width:460px;background:rgba(15,23,42,0.96);
+    border:1px solid rgba(255,255,255,0.14);border-radius:20px;
+    padding:18px;box-shadow:0 20px 50px rgba(0,0,0,0.65);
+  }
+  h1{font-size:20px;font-weight:800;text-align:center;margin-bottom:4px;color:#38bdf8}
+  .sub{font-size:12px;color:#94a3b8;text-align:center;margin-bottom:14px}
+  .row{display:flex;gap:8px;margin-bottom:10px}
+  input[type=text]{
+    flex:1;background:#0f172a;border:1px solid #334155;color:#fff;
+    padding:10px 12px;border-radius:11px;font-size:14px;outline:none;
+  }
+  input[type=text]:focus{border-color:#38bdf8}
+  .colors{display:flex;gap:7px;align-items:center}
+  .c-btn{
+    width:26px;height:26px;border-radius:50%;border:2px solid transparent;cursor:pointer;
+  }
+  .c-btn.active{border-color:#fff;transform:scale(1.15)}
+  .spawn-toggle{display:flex;gap:8px;margin-bottom:12px}
+  .sp-btn{
+    flex:1;padding:9px;border-radius:11px;border:1px solid #334155;
+    background:#0f172a;color:#cbd5e1;font-size:13px;font-weight:700;cursor:pointer;
+  }
+  .sp-btn.active{background:#0284c7;border-color:#38bdf8;color:#fff}
+  .srv-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;font-size:13px;color:#cbd5e1;font-weight:700}
+  .mini-btn{
+    background:#1e293b;border:1px solid #334155;color:#38bdf8;
+    padding:5px 10px;border-radius:8px;font-size:12px;font-weight:700;cursor:pointer;
+  }
+  #srv-list{
+    max-height:140px;overflow-y:auto;background:#090d16;
+    border:1px solid #1e293b;border-radius:12px;padding:6px;margin-bottom:10px;
+  }
+  .srv-item{
+    display:flex;justify-content:space-between;align-items:center;
+    padding:9px 11px;border-radius:9px;background:#0f172a;margin-bottom:5px;
+    border:1px solid transparent;cursor:pointer;
+  }
+  .srv-item:last-child{margin-bottom:0}
+  .srv-item.selected{border-color:#22c55e;background:#052e16}
+  .srv-name{font-size:14px;font-weight:700}
+  .srv-cnt{font-size:12px;color:#94a3b8;background:#1e293b;padding:2px 8px;border-radius:99px}
+  .empty-srv{text-align:center;color:#64748b;font-size:12px;padding:14px 6px}
+  #selected-badge{
+    font-size:12px;text-align:center;padding:7px 10px;border-radius:10px;
+    margin-bottom:10px;font-weight:700;
+    background:rgba(239,68,68,0.14);border:1px solid rgba(239,68,68,0.4);color:#fca5a5;
+  }
+  #selected-badge.ok{
+    background:rgba(34,197,94,0.14);border:1px solid rgba(34,197,94,0.45);color:#86efac;
+  }
+  #start-btn{
+    width:100%;padding:14px;border:none;border-radius:13px;
+    background:linear-gradient(135deg,#22c55e,#16a34a);
+    color:#fff;font-size:16px;font-weight:800;cursor:pointer;
+    box-shadow:0 8px 24px rgba(34,197,94,0.35);transition:opacity .2s;
+  }
+  #start-btn:disabled{
+    background:#334155;color:#94a3b8;box-shadow:none;cursor:not-allowed;opacity:0.65;
+  }
+  .hint{font-size:11px;color:#94a3b8;text-align:center;margin-top:9px;line-height:1.35}
+  #video-input{display:none}
+</style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+</head>
+<body>
+
+<div id="lobby">
+  <div class="card">
+    <h1>🚲 VR Велосипед — 4 «А»</h1>
+    <div class="sub">Выбери или создай комнату, вставь телефон в VR-очки и держи руль руками</div>
+
+    <div class="row">
+      <input type="text" id="player-name" maxlength="16" placeholder="Твоё имя (например, Антон)">
+      <div class="colors" id="color-picker">
+        <div class="c-btn active" data-color="#2563eb" style="background:#2563eb"></div>
+        <div class="c-btn" data-color="#ef4444" style="background:#ef4444"></div>
+        <div class="c-btn" data-color="#22c55e" style="background:#22c55e"></div>
+        <div class="c-btn" data-color="#eab308" style="background:#eab308"></div>
+        <div class="c-btn" data-color="#a855f7" style="background:#a855f7"></div>
+      </div>
+    </div>
+
+    <div class="spawn-toggle">
+      <button type="button" class="sp-btn active" data-spawn="roof">🏢 Высокие крыши + доски</button>
+      <button type="button" class="sp-btn" data-spawn="road">🛣️ Дорога</button>
+    </div>
+
+    <div class="srv-header">
+      <span>Комнаты класса:</span>
+      <button type="button" class="mini-btn" id="refresh-btn">↻ Обновить</button>
+    </div>
+    <div id="srv-list"><div class="empty-srv">Загрузка комнат...</div></div>
+
+    <div class="row">
+      <input type="text" id="new-room-name" maxlength="22" placeholder="Название новой комнаты...">
+      <button type="button" class="mini-btn" id="create-room-btn">+ Создать</button>
+    </div>
+
+    <div id="selected-badge">⚠️ Сначала выбери комнату из списка или создай новую</div>
+
+    <button type="button" id="start-btn" disabled>Сесть на велосипед (VR)</button>
+    <div class="hint">Собери кулак у ручки руля, чтобы ехать • Наклоняй руки для поворота • Кнопка «НАЗАД» на багажнике</div>
+  </div>
+</div>
+
+<div id="vr-stage">
+  <div class="eye-box" id="eye-left"></div>
+  <div class="eye-box" id="eye-right"></div>
+</div>
+<div id="center-divider"></div>
+<div id="cam-dot"></div>
+<video id="video-input" playsinline muted></video>
+
+<script>
+const SUPABASE_URL = "https://pagqlyxljdtnmkzqsmnd.supabase.co";
+const SUPABASE_KEY = "sb_publishable_PQSUxRvzSEHfeH7C_6gECQ_b8W58Jxj";
+const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+const MY_ID = "p_" + Math.random().toString(36).slice(2, 10);
+let myName = "Игрок";
+let myColor = "#2563eb";
+let spawnMode = "roof";
+let selectedRoomId = null;
+let selectedRoomName = "";
+let roomChannel = null;
+let gameStarted = false;
+
+const ROOF_HEIGHT = 28.0; // Высокие крыши (28 метров)
+
+// --- UI Лобби ---
+const startBtn = document.getElementById("start-btn");
+const selectedBadge = document.getElementById("selected-badge");
+
+function updateRoomSelectionUI() {
+  if (selectedRoomId) {
+    startBtn.disabled = false;
+    selectedBadge.className = "ok";
+    selectedBadge.textContent = "✅ Выбрана комната: " + selectedRoomName;
+  } else {
+    startBtn.disabled = true;
+    selectedBadge.className = "";
+    selectedBadge.textContent = "⚠️ Сначала выбери комнату из списка или создай новую";
+  }
+}
+
+document.querySelectorAll(".c-btn").forEach(btn => {
+  btn.onclick = () => {
+    document.querySelectorAll(".c-btn").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    myColor = btn.dataset.color;
+  };
+});
+
+document.querySelectorAll(".sp-btn").forEach(btn => {
+  btn.onclick = () => {
+    document.querySelectorAll(".sp-btn").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    spawnMode = btn.dataset.spawn;
+  };
+});
+
+async function cleanupStaleRooms() {
+  try {
+    const cutoff = new Date(Date.now() - 45000).toISOString();
+    await sb.from("vr_servers").delete().lt("updated_at", cutoff);
+    await sb.from("vr_servers").delete().lte("player_count", 0);
+  } catch (e) {}
+}
+
+async function loadServers() {
+  const listEl = document.getElementById("srv-list");
+  listEl.innerHTML = '<div class="empty-srv">Обновление...</div>';
+  await cleanupStaleRooms();
+  try {
+    const { data, error } = await sb.from("vr_servers").select("*").order("created_at", { ascending: false });
+    if (error) throw error;
+    if (!data || data.length === 0) {
+      selectedRoomId = null;
+      selectedRoomName = "";
+      updateRoomSelectionUI();
+      listEl.innerHTML = '<div class="empty-srv">Активных комнат пока нет. Создай свою ниже!</div>';
+      return;
+    }
+    if (selectedRoomId && !data.some(r => r.id === selectedRoomId)) {
+      selectedRoomId = null;
+      selectedRoomName = "";
+    }
+    listEl.innerHTML = "";
+    data.forEach(srv => {
+      const div = document.createElement("div");
+      div.className = "srv-item" + (selectedRoomId === srv.id ? " selected" : "");
+      div.innerHTML = `<span class="srv-name">${escapeHtml(srv.name)}</span><span class="srv-cnt">👥 ${srv.player_count || 1}</span>`;
+      div.onclick = () => {
+        selectedRoomId = srv.id;
+        selectedRoomName = srv.name;
+        document.querySelectorAll(".srv-item").forEach(i => i.classList.remove("selected"));
+        div.classList.add("selected");
+        updateRoomSelectionUI();
+      };
+      listEl.appendChild(div);
+    });
+    updateRoomSelectionUI();
+  } catch (e) {
+    listEl.innerHTML = '<div class="empty-srv">Не удалось загрузить список. Создай новую комнату!</div>';
+  }
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, m => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
+}
+
+document.getElementById("refresh-btn").onclick = loadServers;
+
+document.getElementById("create-room-btn").onclick = async () => {
+  const rawName = document.getElementById("new-room-name").value.trim();
+  const rName = rawName || ("Класс 4 «А» #" + Math.floor(10 + Math.random() * 89));
+  const rId = "room_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 5);
+  try {
+    await sb.from("vr_servers").insert({
+      id: rId,
+      name: rName,
+      player_count: 1,
+      updated_at: new Date().toISOString()
+    });
+  } catch (e) {}
+  selectedRoomId = rId;
+  selectedRoomName = rName;
+  document.getElementById("new-room-name").value = "";
+  await loadServers();
+};
+
+loadServers();
+
+// --- Three.js Сцена ---
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x87CEEB);
+scene.fog = new THREE.Fog(0x87CEEB, 70, 260);
+
+const hemiLight = new THREE.HemisphereLight(0xffffff, 0x475569, 0.95);
+scene.add(hemiLight);
+const dirLight = new THREE.DirectionalLight(0xffffff, 0.75);
+dirLight.position.set(45, 90, 35);
+scene.add(dirLight);
+
+// Текстура фасада с окнами для высоких зданий
+function makeBuildingTexture(baseHex) {
+  const c = document.createElement("canvas");
+  c.width = 128; c.height = 256;
+  const ctx = c.getContext("2d");
+  ctx.fillStyle = baseHex;
+  ctx.fillRect(0, 0, 128, 256);
+  for (let row = 0; row < 14; row++) {
+    for (let col = 0; col < 4; col++) {
+      ctx.fillStyle = (row + col) % 3 === 0 ? "#bae6fd" : "#38bdf8";
+      ctx.fillRect(14 + col * 28, 12 + row * 17, 16, 11);
+    }
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  return tex;
+}
+
+// Земля и дороги
+const ground = new THREE.Mesh(
+  new THREE.PlaneGeometry(600, 600),
+  new THREE.MeshLambertMaterial({ color: 0x3b4252 })
+);
+ground.rotation.x = -Math.PI / 2;
+scene.add(ground);
+
+// Разметка дорог
+const lineMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
+const whiteMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
+[-42, 0, 42].forEach(coord => {
+  const l1 = new THREE.Mesh(new THREE.PlaneGeometry(0.35, 320), lineMat);
+  l1.rotation.x = -Math.PI / 2; l1.position.set(coord - 0.28, 0.02, 0); scene.add(l1);
+  const l2 = l1.clone(); l2.position.x = coord + 0.28; scene.add(l2);
+
+  const l3 = new THREE.Mesh(new THREE.PlaneGeometry(320, 0.35), lineMat);
+  l3.rotation.x = -Math.PI / 2; l3.position.set(0, 0.02, coord - 0.28); scene.add(l3);
+  const l4 = l3.clone(); l4.position.z = coord + 0.28; scene.add(l4);
+});
+
+// Зебры на центральном перекрёстке
+for (let i = -3; i <= 3; i++) {
+  const z1 = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 3.2), whiteMat);
+  z1.rotation.x = -Math.PI / 2; z1.position.set(i * 1.7, 0.025, -9.5); scene.add(z1);
+  const z2 = z1.clone(); z2.position.z = 9.5; scene.add(z2);
+}
+
+// Коллизии зданий и поверхности (крыши и доски)
+const buildingBoxes = []; // { minX, maxX, minZ, maxZ, topY }
+const walkableSurfaces = []; // { minX, maxX, minZ, maxZ, y }
+
+function addBuilding(cx, cz, w, d, h, colorHex) {
+  const tex = makeBuildingTexture(colorHex);
+  const mat = new THREE.MeshLambertMaterial({ map: tex });
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+  mesh.position.set(cx, h / 2, cz);
+  scene.add(mesh);
+
+  // Бортик по периметру крыши с проёмами под мосты-доски
+  const roofRimMat = new THREE.MeshLambertMaterial({ color: 0x334155 });
+  const rimH = 0.45, rimT = 0.4;
+  const edgeParts = [
+    { x: cx, z: cz - d / 2 + rimT / 2, w: w, d: rimT },
+    { x: cx, z: cz + d / 2 - rimT / 2, w: w, d: rimT },
+    { x: cx - w / 2 + rimT / 2, z: cz, w: rimT, d: d },
+    { x: cx + w / 2 - rimT / 2, z: cz, w: rimT, d: d }
+  ];
+  // Не ставим сплошные высокие бортики, чтобы не мешать заезду на доски, делаем низкий поребрик
+  edgeParts.forEach(p => {
+    const rim = new THREE.Mesh(new THREE.BoxGeometry(p.w, 0.16, p.d), roofRimMat);
+    rim.position.set(p.x, h + 0.08, p.z);
+    scene.add(rim);
+  });
+
+  buildingBoxes.push({ minX: cx - w / 2, maxX: cx + w / 2, minZ: cz - d / 2, maxZ: cz + d / 2, topY: h });
+  walkableSurfaces.push({ minX: cx - w / 2, maxX: cx + w / 2, minZ: cz - d / 2, maxZ: cz + d / 2, y: h });
+}
+
+// 4 центральных высоких здания (28 метров!) вокруг главного перекрёстка
+const roofBlocks = [
+  { x: -21, z: -21, w: 22, d: 22, c: "#b45309" },
+  { x:  21, z: -21, w: 22, d: 22, c: "#475569" },
+  { x:  21, z:  21, w: 22, d: 22, c: "#991b1b" },
+  { x: -21, z:  21, w: 22, d: 22, c: "#1e40af" }
+];
+roofBlocks.forEach(b => addBuilding(b.x, b.z, b.w, b.d, ROOF_HEIGHT, b.c));
+
+// Деревянные доски-мосты между 4 высокими крышами (на высоте 28м над улицами!)
+function addPlankBridge(x1, z1, x2, z2, y) {
+  const dx = x2 - x1, dz = z2 - z1;
+  const len = Math.hypot(dx, dz);
+  const cx = (x1 + x2) / 2, cz = (z1 + z2) / 2;
+  const angle = Math.atan2(dx, dz);
+
+  const plankGroup = new THREE.Group();
+  plankGroup.position.set(cx, y, cz);
+  plankGroup.rotation.y = angle;
+
+  const plankWidth = 1.65;
+  const plankMesh = new THREE.Mesh(
+    new THREE.BoxGeometry(plankWidth, 0.22, len),
+    new THREE.MeshLambertMaterial({ color: 0xd97706 })
+  );
+  plankMesh.position.y = -0.05;
+  plankGroup.add(plankMesh);
+
+  // Жёлтые направляющие планки по краям доски
+  const railMat = new THREE.MeshLambertMaterial({ color: 0xfacc15 });
+  [-plankWidth / 2 + 0.08, plankWidth / 2 - 0.08].forEach(rx => {
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.14, len), railMat);
+    rail.position.set(rx, 0.08, 0);
+    plankGroup.add(rail);
+  });
+
+  scene.add(plankGroup);
+
+  const halfW = plankWidth / 2 + 0.15;
+  walkableSurfaces.push({
+    minX: Math.min(x1, x2) - halfW,
+    maxX: Math.max(x1, x2) + halfW,
+    minZ: Math.min(z1, z2) - halfW,
+    maxZ: Math.max(z1, z2) + halfW,
+    y: y
+  });
+}
+
+// Соединяем все 4 крыши по кругу досками на высоте ROOF_HEIGHT (28 м)
+addPlankBridge(-10, -21, 10, -21, ROOF_HEIGHT);
+addPlankBridge(21, -10, 21, 10, ROOF_HEIGHT);
+addPlankBridge(10, 21, -10, 21, ROOF_HEIGHT);
+addPlankBridge(-21, 10, -21, -10, ROOF_HEIGHT);
+
+// Внешние кварталы города и деревья
+const outerBuildings = [
+  [-64, -21, 22, 22, 32, "#334155"], [64, -21, 22, 22, 34, "#7c2d12"],
+  [-64,  21, 22, 22, 26, "#1e3a8a"], [64,  21, 22, 22, 30, "#3f6212"],
+  [-21, -64, 22, 22, 31, "#4c1d95"], [21, -64, 22, 22, 29, "#831843"],
+  [-21,  64, 22, 22, 33, "#0f766e"], [21,  64, 22, 22, 27, "#b45309"]
+];
+outerBuildings.forEach(b => addBuilding(b[0], b[1], b[2], b[3], b[4], b[5]));
+
+// Деревья вдоль тротуаров
+function addTree(tx, tz) {
+  const trunk = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.22, 0.3, 2.2, 7),
+    new THREE.MeshLambertMaterial({ color: 0x78350f })
+  );
+  trunk.position.set(tx, 1.1, tz);
+  const crown = new THREE.Mesh(
+    new THREE.DodecahedronGeometry(1.45, 0),
+    new THREE.MeshLambertMaterial({ color: 0x16a34a })
+  );
+  crown.position.set(tx, 3.0, tz);
+  scene.add(trunk, crown);
+}
+[[-9.2, -14], [-9.2, -28], [9.2, -14], [9.2, -28], [-9.2, 14], [9.2, 14], [-14, -9.2], [14, -9.2]].forEach(p => addTree(p[0], p[1]));
+
+// --- Построение одинаковой 3D-модели велосипеда ---
+function buildBikeModel(frameHex, isLocal) {
+  const root = new THREE.Group();
+  const frameMat = new THREE.MeshLambertMaterial({ color: frameHex });
+  const darkMat = new THREE.MeshLambertMaterial({ color: 0x1e293b });
+  const tireMat = new THREE.MeshLambertMaterial({ color: 0x0f172a });
+
+  const wheelGeo = new THREE.TorusGeometry(0.30, 0.045, 8, 20);
+  const rearWheel = new THREE.Mesh(wheelGeo, tireMat);
+  rearWheel.rotation.y = Math.PI / 2;
+  rearWheel.position.set(0, 0.34, 0.52);
+  root.add(rearWheel);
+
+  const frontWheel = new THREE.Mesh(wheelGeo, tireMat);
+  frontWheel.rotation.y = Math.PI / 2;
+  frontWheel.position.set(0, 0.34, -0.52);
+  root.add(frontWheel);
+
+  // Рама
+  const tube1 = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.72, 8), frameMat);
+  tube1.position.set(0, 0.62, 0.05); tube1.rotation.x = Math.PI / 2.4; root.add(tube1);
+
+  const seatPost = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.56, 8), frameMat);
+  seatPost.position.set(0, 0.62, 0.24); seatPost.rotation.x = -0.25; root.add(seatPost);
+
+  const saddle = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.05, 0.24), darkMat);
+  saddle.position.set(0, 0.90, 0.30); root.add(saddle);
+
+  // Задний багажник
+  const rack = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.03, 0.32), darkMat);
+  rack.position.set(0, 0.72, 0.52);
+  root.add(rack);
+
+  // Рулевая колонка
+  const steerPivot = new THREE.Group();
+  steerPivot.position.set(0, 0.88, -0.40);
+  root.add(steerPivot);
+
+  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.026, 0.32, 8), darkMat);
+  stem.position.set(0, 0.05, 0);
+  steerPivot.add(stem);
+
+  const handleBar = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.62, 8), darkMat);
+  handleBar.rotation.z = Math.PI / 2;
+  handleBar.position.set(0, 0.20, 0);
+  steerPivot.add(handleBar);
+
+  const gripMat = new THREE.MeshLambertMaterial({ color: 0xf97316 });
+  const leftGrip = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.13, 8), gripMat);
+  leftGrip.rotation.z = Math.PI / 2;
+  leftGrip.position.set(-0.27, 0.20, 0);
+  steerPivot.add(leftGrip);
+
+  const rightGrip = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.13, 8), gripMat);
+  rightGrip.rotation.z = Math.PI / 2;
+  rightGrip.position.set(0.27, 0.20, 0);
+  steerPivot.add(rightGrip);
+
+  let speedTex = null, speedCanvas = null, revBtn = null;
+
+  if (isLocal) {
+    // Смартфон-спидометр на руле
+    speedCanvas = document.createElement("canvas");
+    speedCanvas.width = 256; speedCanvas.height = 128;
+    speedTex = new THREE.CanvasTexture(speedCanvas);
+    const phoneScreen = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.17, 0.085),
+      new THREE.MeshBasicMaterial({ map: speedTex })
+    );
+    phoneScreen.position.set(0, 0.24, 0.02);
+    phoneScreen.rotation.x = -0.45;
+    steerPivot.add(phoneScreen);
+
+    // Оранжевая кнопка «◀ НАЗАД» сзади на багажнике
+    const revCanvas = document.createElement("canvas");
+    revCanvas.width = 256; revCanvas.height = 96;
+    const rCtx = revCanvas.getContext("2d");
+    rCtx.fillStyle = "#ea580c"; rCtx.fillRect(0, 0, 256, 96);
+    rCtx.strokeStyle = "#fff"; rCtx.lineWidth = 6; rCtx.strokeRect(4, 4, 248, 88);
+    rCtx.fillStyle = "#fff"; rCtx.font = "bold 36px sans-serif"; rCtx.textAlign = "center";
+    rCtx.fillText("◀ НАЗАД", 128, 60);
+
+    revBtn = new THREE.Mesh(
+      new THREE.BoxGeometry(0.22, 0.09, 0.06),
+      new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(revCanvas) })
+    );
+    revBtn.position.set(0, 0.78, 0.66);
+    revBtn.rotation.x = 0.25;
+    root.add(revBtn);
+  }
+
+  return { root, steerPivot, frontWheel, rearWheel, leftGrip, rightGrip, speedCanvas, speedTex, revBtn };
+}
+
+// Локальный велосипед игрока
+const localBike = buildBikeModel(myColor, true);
+scene.add(localBike.root);
+
+// Узел головы и глаз игрока
+const headPivot = new THREE.Group();
+headPivot.position.set(0, 1.54, 0.06);
+localBike.root.add(headPivot);
+
+const camL = new THREE.PerspectiveCamera(78, 1, 0.05, 320);
+camL.position.set(-0.032, 0, 0);
+headPivot.add(camL);
+
+const camR = new THREE.PerspectiveCamera(78, 1, 0.05, 320);
+camR.position.set(0.032, 0, 0);
+headPivot.add(camR);
+
+// --- Точки и кости рук (MediaPipe 21 сустав) ---
+const HAND_CONNECTIONS = [
+  [0,1],[1,2],[2,3],[3,4],
+  [0,5],[5,6],[6,7],[7,8],
+  [5,9],[9,10],[10,11],[11,12],
+  [9,13],[13,14],[14,15],[15,16],
+  [13,17],[17,18],[18,19],[19,20],[0,17]
+];
+
+function createHandSkeleton() {
+  const group = new THREE.Group();
+  group.visible = false;
+  const jointMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+  const tipMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
+  const boneMat = new THREE.LineBasicMaterial({ color: 0xe0f2fe });
+
+  const joints = [];
+  for (let i = 0; i < 21; i++) {
+    const isTip = (i === 4 || i === 8 || i === 12 || i === 16 || i === 20);
+    const m = new THREE.Mesh(
+      new THREE.SphereGeometry(isTip ? 0.011 : 0.0085, 8, 8),
+      isTip ? tipMat : jointMat
+    );
+    group.add(m);
+    joints.push(m);
+  }
+
+  const lineGeo = new THREE.BufferGeometry();
+  const positions = new Float32Array(HAND_CONNECTIONS.length * 2 * 3);
+  lineGeo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+  const lines = new THREE.LineSegments(lineGeo, boneMat);
+  group.add(lines);
+
+  headPivot.add(group);
+  return { group, joints, lines, positions, visible: false, isFist: false, palmWorld: new THREE.Vector3(), indexTipWorld: new THREE.Vector3() };
+}
+
+const handsViz = [createHandSkeleton(), createHandSkeleton()];
+
+// --- Сетевые игроки (Supabase Realtime) ---
+const remotePlayers = {}; // id -> { group, headPivot, bodyPivot, bike, labelSprite, targetPos, targetRotY, targetSteer, targetHead, lastSeen }
+
+function makeNameLabel(text) {
+  const c = document.createElement("canvas");
+  c.width = 256; c.height = 64;
+  const ctx = c.getContext("2d");
+  ctx.fillStyle = "rgba(15,23,42,0.78)";
+  ctx.beginPath(); ctx.roundRect(12, 8, 232, 48, 16); ctx.fill();
+  ctx.fillStyle = "#fff";
+  ctx.font = "bold 26px sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillText(text, 128, 41);
+  const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), transparent: true }));
+  spr.scale.set(1.3, 0.33, 1);
+  return spr;
+}
+
+function getOrCreateRemotePlayer(id, name, color) {
+  if (remotePlayers[id]) return remotePlayers[id];
+  const bike = buildBikeModel(color || "#ef4444", false);
+  const bodyPivot = new THREE.Group();
+  bodyPivot.position.set(0, 0.90, 0.24);
+  bike.root.add(bodyPivot);
+
+  const torso = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.13, 0.11, 0.52, 10),
+    new THREE.MeshLambertMaterial({ color: 0x1e293b })
+  );
+  torso.position.set(0, 0.26, -0.05);
+  torso.rotation.x = 0.22;
+  bodyPivot.add(torso);
+
+  const rHeadPivot = new THREE.Group();
+  rHeadPivot.position.set(0, 0.58, -0.11);
+  bodyPivot.add(rHeadPivot);
+
+  const helmet = new THREE.Mesh(
+    new THREE.SphereGeometry(0.13, 12, 12),
+    new THREE.MeshLambertMaterial({ color: color || "#ef4444" })
+  );
+  rHeadPivot.add(helmet);
+
+  const visor = new THREE.Mesh(
+    new THREE.BoxGeometry(0.20, 0.07, 0.08),
+    new THREE.MeshBasicMaterial({ color: 0x0f172a })
+  );
+  visor.position.set(0, -0.01, -0.11);
+  rHeadPivot.add(visor);
+
+  // Руки второго игрока на руле
+  const armMat = new THREE.MeshLambertMaterial({ color: 0x2563eb });
+  [-0.24, 0.24].forEach(ax => {
+    const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.028, 0.48, 8), armMat);
+    arm.position.set(ax, 0.36, -0.34);
+    arm.rotation.x = 1.15;
+    bodyPivot.add(arm);
+  });
+
+  const label = makeNameLabel(name || "Игрок");
+  label.position.set(0, 1.88, 0.12);
+  bike.root.add(label);
+
+  scene.add(bike.root);
+  remotePlayers[id] = {
+    bike, bodyPivot, headPivot: rHeadPivot,
+    targetPos: new THREE.Vector3(0, 0, 0),
+    targetRotY: 0,
+    targetSteer: 0,
+    targetHead: new THREE.Euler(0, 0, 0, "YXZ"),
+    lastSeen: Date.now()
+  };
+  return remotePlayers[id];
+}
+
+// --- Физика и управление ---
+let bikePos = new THREE.Vector3(0, 0, 0);
+let bikeVelY = 0;
+let bikeYaw = 0;
+let bikeSpeed = 0;
+let steerAngle = 0;
+let latchedGrip = null; // 'left' | 'right' | null
+let lastLatchedSide = "right";
+let reverseActive = false;
+
+function placeAtSpawn() {
+  bikeVelY = 0;
+  bikeSpeed = 0;
+  steerAngle = 0;
+  if (spawnMode === "roof") {
+    // Спавн на высокой крыше (28м) лицом к доске-мосту через улицу
+    const offset = (Math.random() - 0.5) * 3.0;
+    bikePos.set(-13.5, ROOF_HEIGHT, -21 + offset);
+    bikeYaw = -Math.PI / 2; // Смотрим на восток (+X), прямо на мост к соседней крыше
+  } else {
+    // Спавн строго на свободной полосе дороги
+    const laneOffset = (Math.random() - 0.5) * 4.5;
+    bikePos.set(laneOffset, 0, 4.0);
+    bikeYaw = 0;
+  }
+  localBike.root.position.copy(bikePos);
+  localBike.root.rotation.y = bikeYaw;
+}
+
+// --- Гироскоп (полный 3-осевой без задержки) ---
+let deviceEuler = new THREE.Euler(0, 0, 0, "YXZ");
+let hasGyro = false;
+
+function handleOrientation(e) {
+  if (e.alpha === null) return;
+  hasGyro = true;
+  const deg2rad = Math.PI / 180;
+  const alpha = e.alpha * deg2rad;
+  const beta = e.beta * deg2rad;
+  const gamma = e.gamma * deg2rad;
+  const orient = ((screen.orientation && screen.orientation.angle) || window.orientation || 0) * deg2rad;
+
+  const q = new THREE.Quaternion();
+  const euler = new THREE.Euler(beta, alpha, -gamma, "YXZ");
+  q.setFromEuler(euler);
+  const q1 = new THREE.Quaternion(-Math.sqrt(0.5), 0, 0, Math.sqrt(0.5));
+  q.multiply(q1);
+  const q0 = new THREE.Quaternion();
+  q0.setFromAxisAngle(new THREE.Vector3(0, 0, 1), -orient);
+  q.multiply(q0);
+  headPivot.quaternion.copy(q);
+}
+
+// --- MediaPipe Hands (задняя камера) ---
+const videoEl = document.getElementById("video-input");
+let mpHands = null;
+
+function isHandFist(lm) {
+  const wrist = lm[0];
+  const pairs = [[8, 6], [12, 10], [16, 14], [20, 18]];
+  let folded = 0;
+  for (const [tip, pip] of pairs) {
+    const dTip = Math.hypot(lm[tip].x - wrist.x, lm[tip].y - wrist.y);
+    const dPip = Math.hypot(lm[pip].x - wrist.x, lm[pip].y - wrist.y);
+    if (dTip < dPip * 1.05) folded++;
+  }
+  return folded >= 3;
+}
+
+function updateHandPoints(results) {
+  const lms = (results && results.multiHandLandmarks) || [];
+  for (let h = 0; h < 2; h++) {
+    const viz = handsViz[h];
+    if (h >= lms.length) {
+      // Если камеру не видно руку — она считается открытой ладонью (ничего не срабатывает)
+      viz.visible = false;
+      viz.isFist = false;
+      viz.group.visible = false;
+      continue;
+    }
+    const lm = lms[h];
+    viz.visible = true;
+    viz.group.visible = true;
+    viz.isFist = isHandFist(lm);
+
+    const span = Math.hypot(lm[0].x - lm[9].x, lm[0].y - lm[9].y);
+    const depth = THREE.MathUtils.clamp(0.24 / Math.max(span, 0.06), 0.32, 0.78);
+
+    const posAttr = viz.lines.geometry.attributes.position.array;
+    for (let i = 0; i < 21; i++) {
+      const lx = (lm[i].x - 0.5) * 0.75;
+      const ly = -(lm[i].y - 0.5) * 0.55 - 0.05;
+      const lz = -depth + (lm[i].z || 0) * 0.35;
+      viz.joints[i].position.set(lx, ly, lz);
+    }
+
+    for (let c = 0; c < HAND_CONNECTIONS.length; c++) {
+      const [a, b] = HAND_CONNECTIONS[c];
+      const pa = viz.joints[a].position;
+      const pb = viz.joints[b].position;
+      const idx = c * 6;
+      posAttr[idx] = pa.x; posAttr[idx + 1] = pa.y; posAttr[idx + 2] = pa.z;
+      posAttr[idx + 3] = pb.x; posAttr[idx + 4] = pb.y; posAttr[idx + 5] = pb.z;
+    }
+    viz.lines.geometry.attributes.position.needsUpdate = true;
+
+    viz.joints[9].getWorldPosition(viz.palmWorld);
+    viz.joints[8].getWorldPosition(viz.indexTipWorld);
+  }
+}
+
+async function initHandsCamera() {
+  try {
+    mpHands = new Hands({
+      locateFile: file => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
+    });
+    mpHands.setOptions({
+      maxNumHands: 2,
+      modelComplexity: 0,
+      minDetectionConfidence: 0.55,
+      minTrackingConfidence: 0.5
+    });
+    mpHands.onResults(updateHandPoints);
+
+    let stream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { exact: "environment" }, width: { ideal: 480 }, height: { ideal: 270 } },
+        audio: false
+      });
+    } catch (e) {
+      stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: "environment", width: { ideal: 480 }, height: { ideal: 270 } },
+        audio: false
+      });
+    }
+    videoEl.srcObject = stream;
+    await videoEl.play();
+    document.getElementById("cam-dot").style.background = "#22c55e";
+
+    const processFrame = async () => {
+      if (videoEl.readyState >= 2 && mpHands) {
+        await mpHands.send({ image: videoEl });
+      }
+      requestAnimationFrame(processFrame);
+    };
+    processFrame();
+  } catch (err) {
+    console.warn("Camera error:", err);
+  }
+}
+
+// --- Рендеры для левого и правого глаза ---
+const rendererL = new THREE.WebGLRenderer({ antialias: true });
+const rendererR = new THREE.WebGLRenderer({ antialias: true });
+rendererL.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+rendererR.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+
+function resizeRenderers() {
+  const elL = document.getElementById("eye-left");
+  const elR = document.getElementById("eye-right");
+  const w = Math.max(elL.clientWidth, 100);
+  const h = Math.max(elL.clientHeight, 100);
+  rendererL.setSize(w, h, false);
+  rendererR.setSize(w, h, false);
+  camL.aspect = w / h; camL.updateProjectionMatrix();
+  camR.aspect = w / h; camR.updateProjectionMatrix();
+}
+window.addEventListener("resize", resizeRenderers);
+window.addEventListener("orientationchange", () => setTimeout(resizeRenderers, 250));
+
+// --- Обновление спидометра ---
+function drawSpeedometer(kmh, onlineCount) {
+  const ctx = localBike.speedCanvas.getContext("2d");
+  ctx.fillStyle = "#0f172a";
+  ctx.fillRect(0, 0, 256, 128);
+  ctx.strokeStyle = "#38bdf8";
+  ctx.lineWidth = 4;
+  ctx.strokeRect(3, 3, 250, 122);
+
+  ctx.fillStyle = "#38bdf8";
+  ctx.font = "bold 20px sans-serif";
+  ctx.textAlign = "left";
+  ctx.fillText(myName.slice(0, 12), 14, 30);
+
+  ctx.fillStyle = "#22c55e";
+  ctx.textAlign = "right";
+  ctx.fillText("👥 " + onlineCount, 242, 30);
+
+  ctx.fillStyle = "#fff";
+  ctx.font = "bold 54px sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillText(Math.round(Math.abs(kmh)) + " км/ч", 128, 96);
+  localBike.speedTex.needsUpdate = true;
+}
+
+// --- Подключение к комнате Supabase Realtime ---
+async function joinSupabaseRoom() {
+  if (!selectedRoomId) return;
+  roomChannel = sb.channel("vr_room_" + selectedRoomId, {
+    config: { presence: { key: MY_ID } }
+  });
+
+  roomChannel
+    .on("broadcast", { event: "state" }, ({ payload }) => {
+      if (!payload || payload.id === MY_ID) return;
+      const rp = getOrCreateRemotePlayer(payload.id, payload.name, payload.color);
+      rp.targetPos.set(payload.x, payload.y, payload.z);
+      rp.targetRotY = payload.ry;
+      rp.targetSteer = payload.st || 0;
+      rp.targetHead.set(payload.hx || 0, payload.hy || 0, payload.hz || 0, "YXZ");
+      rp.lastSeen = Date.now();
+    })
+    .on("presence", { event: "sync" }, async () => {
+      const state = roomChannel.presenceState();
+      const count = Object.keys(state).length || 1;
+      try {
+        await sb.from("vr_servers").update({
+          player_count: count,
+          updated_at: new Date().toISOString()
+        }).eq("id", selectedRoomId);
+      } catch (e) {}
+    })
+    .subscribe(async status => {
+      if (status === "SUBSCRIBED") {
+        await roomChannel.track({ id: MY_ID, name: myName });
+      }
+    });
+
+  // Отправка позиции каждые 60 мс
+  setInterval(() => {
+    if (!roomChannel || !gameStarted) return;
+    roomChannel.send({
+      type: "broadcast",
+      event: "state",
+      payload: {
+        id: MY_ID,
+        name: myName,
+        color: myColor,
+        x: +bikePos.x.toFixed(2),
+        y: +bikePos.y.toFixed(2),
+        z: +bikePos.z.toFixed(2),
+        ry: +bikeYaw.toFixed(3),
+        st: +steerAngle.toFixed(3),
+        hx: +headPivot.rotation.x.toFixed(3),
+        hy: +headPivot.rotation.y.toFixed(3),
+        hz: +headPivot.rotation.z.toFixed(3)
+      }
+    });
+  }, 60);
+
+  // Удаление комнаты при выходе последнего игрока
+  const leaveCleanup = () => {
+    if (!selectedRoomId) return;
+    const count = roomChannel ? Object.keys(roomChannel.presenceState()).length : 1;
+    if (count <= 1) {
+      fetch(`${SUPABASE_URL}/rest/v1/vr_servers?id=eq.${encodeURIComponent(selectedRoomId)}`, {
+        method: "DELETE",
+        headers: { apikey: SUPABASE_KEY, Authorization: "Bearer " + SUPABASE_KEY },
+        keepalive: true
+      });
+    }
+  };
+  window.addEventListener("beforeunload", leaveCleanup);
+  window.addEventListener("pagehide", leaveCleanup);
+}
+
+// --- Главный игровой цикл ---
+const gripLWorld = new THREE.Vector3();
+const gripRWorld = new THREE.Vector3();
+const revBtnWorld = new THREE.Vector3();
+let lastTime = performance.now();
+
+function animate(now) {
+  requestAnimationFrame(animate);
+  const dt = Math.min((now - lastTime) / 1000, 0.05);
+  lastTime = now;
+
+  localBike.leftGrip.getWorldPosition(gripLWorld);
+  localBike.rightGrip.getWorldPosition(gripRWorld);
+  localBike.revBtn.getWorldPosition(revBtnWorld);
+
+  // Проверка нажатия кнопки «◀ НАЗАД» сзади на багажнике
+  reverseActive = false;
+  for (const h of handsViz) {
+    if (!h.visible) continue;
+    if (h.indexTipWorld.distanceTo(revBtnWorld) < 0.24 || h.palmWorld.distanceTo(revBtnWorld) < 0.24) {
+      reverseActive = true;
+    }
+  }
+
+  // Захват руля кулаком (с запоминанием левой или правой ручки)
+  let holdingHandle = false;
+  let activeHand = null;
+
+  for (const h of handsViz) {
+    if (h.visible && h.isFist) {
+      const dL = h.palmWorld.distanceTo(gripLWorld);
+      const dR = h.palmWorld.distanceTo(gripRWorld);
+      if (latchedGrip === "left" && dL < 0.42) {
+        holdingHandle = true; activeHand = h;
+      } else if (latchedGrip === "right" && dR < 0.42) {
+        holdingHandle = true; activeHand = h;
+      } else if (!latchedGrip && (dL < 0.34 || dR < 0.34)) {
+        latchedGrip = (dL < dR) ? "left" : "right";
+        lastLatchedSide = latchedGrip;
+        holdingHandle = true; activeHand = h;
+      }
+    }
+  }
+
+  if (!holdingHandle) {
+    latchedGrip = null;
+  }
+
+  // Управление скоростью и поворотом руля
+  if (reverseActive) {
+    bikeSpeed = THREE.MathUtils.lerp(bikeSpeed, -4.5, dt * 4);
+  } else if (holdingHandle && activeHand) {
+    bikeSpeed = THREE.MathUtils.lerp(bikeSpeed, 9.5, dt * 2.6);
+    const localHandPos = localBike.root.worldToLocal(activeHand.palmWorld.clone());
+    const baseOffset = (latchedGrip === "left") ? -0.27 : 0.27;
+    const deltaX = localHandPos.x - baseOffset;
+    steerAngle = THREE.MathUtils.clamp(-deltaX * 2.2, -0.58, 0.58);
+  } else {
+    bikeSpeed = THREE.MathUtils.lerp(bikeSpeed, 0, dt * 3.0);
+    steerAngle = THREE.MathUtils.lerp(steerAngle, 0, dt * 5.0);
+  }
+
+  localBike.steerPivot.rotation.y = steerAngle;
+  bikeYaw += steerAngle * (bikeSpeed * 0.22) * dt;
+
+  const vx = -Math.sin(bikeYaw) * bikeSpeed;
+  const vz = -Math.cos(bikeYaw) * bikeSpeed;
+  const nextX = bikePos.x + vx * dt;
+  const nextZ = bikePos.z + vz * dt;
+
+  // Определение высоты опоры под колёсами (крыша, доска или асфальт y=0)
+  let groundY = 0;
+  for (const s of walkableSurfaces) {
+    if (nextX >= s.minX && nextX <= s.maxX && nextZ >= s.minZ && nextZ <= s.maxZ) {
+      if (bikePos.y >= s.y - 0.65 && s.y > groundY) {
+        groundY = s.y;
+      }
+    }
+  }
+
+  // Гравитация при съезде с крыши или доски (мягкое приземление вниз)
+  if (bikePos.y > groundY + 0.01) {
+    bikeVelY -= 18.0 * dt;
+    bikePos.y += bikeVelY * dt;
+    if (bikePos.y <= groundY) {
+      bikePos.y = groundY;
+      bikeVelY = 0;
+    }
+  } else {
+    bikePos.y = groundY;
+    bikeVelY = 0;
+  }
+
+  // Коллизия со стенами зданий, если велосипед ниже крыши
+  let blocked = false;
+  const pad = 0.55;
+  for (const b of buildingBoxes) {
+    if (bikePos.y < b.topY - 0.35) {
+      if (nextX > b.minX - pad && nextX < b.maxX + pad && nextZ > b.minZ - pad && nextZ < b.maxZ + pad) {
+        blocked = true;
+        break;
+      }
+    }
+  }
+
+  if (!blocked) {
+    bikePos.x = THREE.MathUtils.clamp(nextX, -150, 150);
+    bikePos.z = THREE.MathUtils.clamp(nextZ, -150, 150);
+  } else {
+    bikeSpeed = 0;
+  }
+
+  localBike.root.position.copy(bikePos);
+  localBike.root.rotation.y = bikeYaw;
+  localBike.frontWheel.rotation.x -= bikeSpeed * dt * 2.5;
+  localBike.rearWheel.rotation.x -= bikeSpeed * dt * 2.5;
+
+  // Плавное обновление других игроков
+  const nowMs = Date.now();
+  let activeOthers = 0;
+  for (const id of Object.keys(remotePlayers)) {
+    const rp = remotePlayers[id];
+    if (nowMs - rp.lastSeen > 8000) {
+      scene.remove(rp.bike.root);
+      delete remotePlayers[id];
+      continue;
+    }
+    activeOthers++;
+    rp.bike.root.position.lerp(rp.targetPos, 0.25);
+    rp.bike.root.rotation.y = THREE.MathUtils.lerp(rp.bike.root.rotation.y, rp.targetRotY, 0.25);
+    rp.bike.steerPivot.rotation.y = THREE.MathUtils.lerp(rp.bike.steerPivot.rotation.y, rp.targetSteer, 0.25);
+    rp.bodyPivot.rotation.z = THREE.MathUtils.lerp(rp.bodyPivot.rotation.z, rp.targetSteer * 0.28, 0.2);
+    rp.headPivot.rotation.copy(rp.targetHead);
+  }
+
+  drawSpeedometer(bikeSpeed * 3.6, activeOthers + 1);
+
+  rendererL.render(scene, camL);
+  rendererR.render(scene, camR);
+}
+
+// --- Старт VR ---
+startBtn.onclick = async () => {
+  if (!selectedRoomId) {
+    updateRoomSelectionUI();
+    return;
+  }
+  myName = document.getElementById("player-name").value.trim() || "Игрок 4А";
+
+  // Обновляем цвет рамы локального велосипеда
+  scene.remove(localBike.root);
+  const freshBike = buildBikeModel(myColor, true);
+  Object.assign(localBike, freshBike);
+  localBike.root.add(headPivot);
+  scene.add(localBike.root);
+
+  placeAtSpawn();
+
+  document.getElementById("lobby").style.display = "none";
+  document.getElementById("vr-stage").style.display = "flex";
+  document.getElementById("center-divider").style.display = "block";
+  document.getElementById("cam-dot").style.display = "block";
+
+  document.getElementById("eye-left").appendChild(rendererL.domElement);
+  document.getElementById("eye-right").appendChild(rendererR.domElement);
+
+  try {
+    if (document.documentElement.requestFullscreen) {
+      await document.documentElement.requestFullscreen();
+    }
+    if (screen.orientation && screen.orientation.lock) {
+      await screen.orientation.lock("landscape").catch(() => {});
+    }
+  } catch (e) {}
+
+  if (typeof DeviceOrientationEvent !== "undefined" && typeof DeviceOrientationEvent.requestPermission === "function") {
+    try {
+      const perm = await DeviceOrientationEvent.requestPermission();
+      if (perm === "granted") window.addEventListener("deviceorientation", handleOrientation, true);
+    } catch (e) {}
+  } else {
+    window.addEventListener("deviceorientation", handleOrientation, true);
+  }
+
+  // Защита от гашения экрана
+  if ("wakeLock" in navigator) {
+    navigator.wakeLock.request("screen").catch(() => {});
+  }
+
+  resizeRenderers();
+  setTimeout(resizeRenderers, 200);
+  gameStarted = true;
+
+  await joinSupabaseRoom();
+  initHandsCamera();
+  requestAnimationFrame(animate);
+};
+</script>
+</body>
+</html>
